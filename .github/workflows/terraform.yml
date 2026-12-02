@@ -1,0 +1,181 @@
+name: Terraform CI Aliyun
+
+on:
+  pull_request:
+    paths:
+      - 'tf-ali/**'
+      - '.github/workflows/terraform.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tf-ali/**'
+
+concurrency:
+  group: tf-ali-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.17.2"
+
+jobs:
+  fmt-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: fmt check
+        run: terraform fmt -check -recursive tf-ali
+
+      - name: validate dev
+        working-directory: tf-ali/environments/dev
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: validate prod
+        working-directory: tf-ali/environments/prod
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+  plan:
+    needs: fmt-validate
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: download state
+        uses: actions/download-artifact@v4
+        with:
+          name: tfstate-${{ matrix.env }}
+          path: tf-ali/environments/${{ matrix.env }}/
+        continue-on-error: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: init & plan
+        working-directory: tf-ali/environments/${{ matrix.env }}
+        env:
+          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+          ALICLOUD_REGION: ap-southeast-8
+          TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
+        run: |
+          terraform init
+          terraform plan -no-color -out=tfplan
+
+  apply-dev:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: download state
+        uses: actions/download-artifact@v4
+        with:
+          name: tfstate-dev
+          path: tf-ali/environments/dev/
+        continue-on-error: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: init
+        working-directory: tf-ali/environments/dev
+        env:
+          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+          ALICLOUD_REGION: ap-southeast-8
+        run: terraform init
+
+      # 纳管已存在的 VSwitch（首次 import，后续自动跳过）
+      - name: import vswitch
+        working-directory: tf-ali/environments/dev
+        env:
+          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+          ALICLOUD_REGION: ap-southeast-8
+        run: |
+          terraform import 'module.network.alicloud_vswitch.this["vsw01"]' v1s1dna3td5fb3knq5dyz || true
+
+      - name: apply dev
+        working-directory: tf-ali/environments/dev
+        env:
+          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+          ALICLOUD_REGION: ap-southeast-8
+          TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
+        run: terraform apply -auto-approve
+
+      - name: upload state
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfstate-dev
+          path: tf-ali/environments/dev/terraform.tfstate
+          retention-days: 90
+
+  apply-prod:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: apply-dev
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: download state
+        uses: actions/download-artifact@v4
+        with:
+          name: tfstate-prod
+          path: tf-ali/environments/prod/
+        continue-on-error: true
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: init
+        working-directory: tf-ali/environments/prod
+        env:
+          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+          ALICLOUD_REGION: ap-southeast-8
+        run: terraform init
+
+      # prod 的 VSwitch 是 data 只读，不需要 import
+      # 但如果 module 里 prod 也声明了 vswitch resource，取消下面注释：
+      # - name: import vswitch
+      #   working-directory: tf-ali/environments/prod
+      #   env:
+      #     ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+      #     ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+      #     ALICLOUD_REGION: ap-southeast-8
+      #   run: |
+      #     terraform import 'module.network.alicloud_vswitch.this["vsw01"]' v1s1dna3td5fb3knq5dyz || true
+
+      - name: apply prod
+        working-directory: tf-ali/environments/prod
+        env:
+          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
+          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+          ALICLOUD_REGION: ap-southeast-8
+          TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
+        run: terraform apply -auto-approve
+
+      - name: upload state
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfstate-prod
+          path: tf-ali/environments/prod/terraform.tfstate
+          retention-days: 30
