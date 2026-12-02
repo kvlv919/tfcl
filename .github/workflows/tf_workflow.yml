@@ -2,13 +2,18 @@ name: Terraform CI Aliyun
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - 'tf-ali/**'
-      - '.github/workflows/terraform.yml'
+      - '.github/workflows/tf_workflow.yml'
   push:
     branches: [main]
     paths:
       - 'tf-ali/**'
+      - '.github/workflows/tf_workflow.yml'
+
+permissions:
+  contents: read
 
 concurrency:
   group: tf-ali-${{ github.ref }}
@@ -82,104 +87,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     needs: apply-dev
     runs-on: ubuntu-latest
-    environment: prod   # 在 GitHub Settings→Environments 里加审批人
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-      - name: apply prod
-        working-directory: tf-ali/environments/prod
-        env:
-          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
-          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
-        run: |
-          terraform init
-          terraform apply -auto-approvename: Terraform CI Aliyun
-
-on:
-  pull_request:
-    paths:
-      - 'tf-ali/**'
-      - '.github/workflows/terraform.yml'
-  push:
-    branches: [main]
-    paths:
-      - 'tf-ali/**'
-
-concurrency:
-  group: tf-ali-${{ github.ref }}
-  cancel-in-progress: false
-
-env:
-  TF_VERSION: "1.5.7"
-  ARM: tf-ali
-
-jobs:
-  fmt-validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-      - name: fmt check
-        run: terraform fmt -check -recursive tf-ali
-      - name: validate dev
-        working-directory: tf-ali/environments/dev
-        run: |
-          terraform init -backend=false
-          terraform validate
-      - name: validate prod
-        working-directory: tf-ali/environments/prod
-        run: |
-          terraform init -backend=false
-          terraform validate
-
-  plan:
-    needs: fmt-validate
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        env: [dev, prod]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-      - name: init & plan
-        working-directory: tf-ali/environments/${{ matrix.env }}
-        env:
-          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
-          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
-        run: |
-          terraform init
-          terraform plan -no-color -out=tfplan
-
-  apply-dev:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: plan
-    runs-on: ubuntu-latest
-    environment: dev
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TF_VERSION }}
-      - name: apply dev
-        working-directory: tf-ali/environments/dev
-        env:
-          ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
-          ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
-        run: |
-          terraform init
-          terraform apply -auto-approve
-
-  apply-prod:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: apply-dev
-    runs-on: ubuntu-latest
-    environment: prod   # 在 GitHub Settings→Environments 里加审批人
+    environment: prod
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
