@@ -9,6 +9,17 @@ on:
     branches: [main]
     paths:
       - 'tf-ali/**'
+      - '.github/workflows/terraform.yml'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to apply (dev/prod)'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
 
 concurrency:
   group: tf-ali-${{ github.ref }}
@@ -75,7 +86,9 @@ jobs:
           terraform plan -input=false -no-color -var-file="terraform.tfvars"
 
   apply-dev:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: |
+      (github.ref == 'refs/heads/main' && github.event_name == 'push') ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'dev')
     needs: plan
     runs-on: ubuntu-latest
     environment: dev
@@ -129,7 +142,9 @@ jobs:
           retention-days: 90
 
   apply-prod:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: |
+      (github.ref == 'refs/heads/main' && github.event_name == 'push') ||
+      (github.event_name == 'workflow_dispatch' && inputs.environment == 'prod')
     needs: apply-dev
     runs-on: ubuntu-latest
     environment: prod
