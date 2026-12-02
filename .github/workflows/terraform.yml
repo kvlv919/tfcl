@@ -72,7 +72,7 @@ jobs:
           TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
         run: |
           terraform init -input=false
-          terraform plan -input=false -no-color -var-file="terraform.tfvars" -out=tfplan
+          terraform plan -input=false -no-color -var-file="terraform.tfvars"
 
   apply-dev:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -102,6 +102,7 @@ jobs:
         run: terraform init -input=false
 
       # 纳管已存在的 VSwitch（首次 import，后续自动跳过）
+      # ID 必须是完整格式：vsw-v1s1dna3td5fb3knq5dyz
       - name: import vswitch
         working-directory: tf-ali/environments/dev
         env:
@@ -118,7 +119,7 @@ jobs:
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
           ALICLOUD_REGION: ap-southeast-8
           TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
-        run: terraform apply -auto-approve tfplan
+        run: terraform apply -auto-approve -input=false -var-file="terraform.tfvars"
 
       - name: upload state
         uses: actions/upload-artifact@v4
@@ -162,7 +163,7 @@ jobs:
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
           ALICLOUD_REGION: ap-southeast-8
           TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
-        run: terraform apply -auto-approve
+        run: terraform apply -auto-approve -input=false -var-file="terraform.tfvars"
 
       - name: upload state
         uses: actions/upload-artifact@v4
