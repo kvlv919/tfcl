@@ -13,9 +13,9 @@ terraform {
 #   - 出方向全放通，便于 ECS 装包 / 调 API
 # ----------------------------------------------------------------------------
 resource "alicloud_security_group" "this" {
-  security_group_name        = "${var.environment}-sg"
-  description = "Security group for ${var.environment} environment (Johor)"
-  vpc_id      = var.vpc_id
+  security_group_name = "${var.environment}-sg"
+  description         = "Security group for ${var.environment} environment (Johor)"
+  vpc_id              = var.vpc_id
 
   tags = merge(var.common_tags, {
     Env  = var.environment
@@ -28,7 +28,7 @@ resource "alicloud_security_group_rule" "ingress_ssh_from_vpc" {
   type              = "ingress"
   ip_protocol       = "tcp"
   port_range        = "22/22"
-  cidr_ip           = var.vpc_cidr     # 仅 VPC 内网(10.10.10.0/24)，不对公网开放
+  cidr_ip           = var.vpc_cidr # 仅 VPC 内网(10.10.10.0/24)，不对公网开放
   policy            = "accept"
   priority          = 1
   description       = "SSH from VPC internal only"
@@ -53,14 +53,14 @@ resource "alicloud_security_group_rule" "egress_allow_all" {
 resource "alicloud_instance" "this" {
   for_each = var.ecs_instances
 
-  instance_name        = each.value.instance_name
-  host_name            = each.value.instance_name
-  instance_type        = each.value.instance_type
-  image_id             = each.value.image_id
-  availability_zone    = each.value.zone_id
-  security_groups      = [alicloud_security_group.this.id]
-  vswitch_id           = var.vswitch_ids[each.value.vswitch_key]
-  private_ip           = each.value.private_ip
+  instance_name     = each.value.instance_name
+  host_name         = each.value.instance_name
+  instance_type     = each.value.instance_type
+  image_id          = each.value.image_id
+  availability_zone = each.value.zone_id
+  security_groups   = [alicloud_security_group.this.id]
+  vswitch_id        = var.vswitch_ids[each.value.vswitch_key]
+  private_ip        = each.value.private_ip
 
   # 不分配公网 IP
   internet_max_bandwidth_out = 0
