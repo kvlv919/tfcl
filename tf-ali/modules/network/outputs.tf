@@ -15,5 +15,5 @@ output "vswitch_cidrs" {
 
 output "vswitch_map" {
   description = "Map of vswitch keys to full resource objects"
-  value = alicloud_vswitch.vsw
+  value       = alicloud_vswitch.vsw
 }

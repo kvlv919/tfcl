@@ -3,14 +3,9 @@ name: Terraform CI Aliyun
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'tf-ali/**'
-      - '.github/workflows/tf_workflow.yml'
   push:
     branches: [main]
-    paths:
-      - 'tf-ali/**'
-      - '.github/workflows/tf_workflow.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,30 +19,56 @@ env:
   ARM: tf-ali
 
 jobs:
+  # ---------- 1. 变更探测 ----------
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      tf: ${{ steps.filter.outputs.tf }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            tf:
+              - 'tf-ali/**'
+              - '.github/workflows/tf_workflow.yml'
+
+  # ---------- 2. fmt + validate ----------
   fmt-validate:
+    needs: changes
+    if: needs.changes.outputs.tf == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+
       - name: fmt check
         run: terraform fmt -check -recursive tf-ali
+
       - name: validate dev
         working-directory: tf-ali/environments/dev
         run: |
           terraform init -backend=false
           terraform validate
+
       - name: validate prod
         working-directory: tf-ali/environments/prod
         run: |
           terraform init -backend=false
           terraform validate
 
+  # ---------- 3. plan (matrix) ----------
   plan:
-    needs: fmt-validate
+    needs: [changes, fmt-validate]
+    if: needs.changes.outputs.tf == 'true'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         env: [dev, prod]
     steps:
@@ -55,6 +76,7 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+
       - name: init & plan
         working-directory: tf-ali/environments/${{ matrix.env }}
         env:
@@ -64,40 +86,77 @@ jobs:
           terraform init
           terraform plan -no-color -out=tfplan
 
+      - name: upload plan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ matrix.env }}
+          path: tf-ali/environments/${{ matrix.env }}/tfplan
+          if-no-files-found: warn
+          retention-days: 7
+
+  # ---------- 4. apply dev ----------
   apply-dev:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: plan
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.tf == 'true'
+    needs: [changes, plan]
     runs-on: ubuntu-latest
-    environment: dev
+    environment: DEV
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+
+      - name: download plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-dev
+          path: tf-ali/environments/dev
+
       - name: apply dev
         working-directory: tf-ali/environments/dev
         env:
           ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
-        run: |
-          terraform init
-          terraform apply -auto-approve
+        run: terraform apply -no-color -auto-approve tfplan
 
+  # ---------- 5. apply prod ----------
   apply-prod:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: apply-dev
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.changes.outputs.tf == 'true'
+    needs: [changes, apply-dev]
     runs-on: ubuntu-latest
-    environment: prod
+    environment: PROD
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: ${{ env.TF_VERSION }}
+
+      - name: download plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-prod
+          path: tf-ali/environments/prod
+
       - name: apply prod
         working-directory: tf-ali/environments/prod
         env:
           ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
+        run: terraform apply -no-color -auto-approve tfplan
+
+  # ---------- 6. 恒运行门禁（唯一必需检查） ----------
+  ci-gate:
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [changes, fmt-validate, plan, apply-dev, apply-prod]
+    steps:
+      - name: evaluate results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          terraform init
-          terraform apply -auto-approve
+          echo "$NEEDS" | jq -e '
+            to_entries
+            | map(.value.result)
+            | all(. == "success" or . == "skipped")
+          ' || { echo "::error::one or more jobs failed or were cancelled"; exit 1; }

@@ -1,7 +1,7 @@
 resource "alicloud_security_group" "dev" {
-  security_group_name        = "dev-sg"
-  description = "Security group for dev environment"
-  vpc_id      = var.vpc_id
+  security_group_name = "dev-sg"
+  description         = "Security group for dev environment"
+  vpc_id              = var.vpc_id
 }
 
 resource "alicloud_security_group_rule" "allow_ssh" {

@@ -5,20 +5,20 @@ data "alicloud_vpcs" "vpclist" {
 module "network" {
   source = "../../modules/network"
 
-  environment   = var.environment
-  vpc_id        = var.vpc_id
-  vpc_name      = var.vpc_name
+  environment    = var.environment
+  vpc_id         = var.vpc_id
+  vpc_name       = var.vpc_name
   available_zone = var.available_zone
-  vswitches     = var.vswitches
+  vswitches      = var.vswitches
 }
 
 module "compute" {
   source = "../../modules/compute"
 
-  environment       = var.environment
-  vpc_id            = var.vpc_id
-  vswitch_ids       = module.network.vswitch_ids
+  environment        = var.environment
+  vpc_id             = var.vpc_id
+  vswitch_ids        = module.network.vswitch_ids
   security_group_ids = [alicloud_security_group.dev.id]
-  ecs_instances     = var.ecs_instances
-  common_tags       = var.common_tags
+  ecs_instances      = var.ecs_instances
+  common_tags        = var.common_tags
 }
