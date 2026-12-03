@@ -22,8 +22,8 @@ ecs_instances = {
     instance_type        = "ecs.u2a-c1m2.large"
     image_id             = "ubuntu_24_04_x64_20G_alibase_20261016.vhd"
     zone_id              = "ap-southeast-8b"
-    system_disk_category = "cloud_essd_entry"
-    system_disk_size     = 40
+    system_disk_category = "cloud_essd"
+    system_disk_size     = 20
   }
 }
 
