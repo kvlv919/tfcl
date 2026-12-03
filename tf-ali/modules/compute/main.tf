@@ -64,7 +64,7 @@ resource "alicloud_instance" "this" {
 
   # 不分配公网 IP
   internet_max_bandwidth_out = 0
-  allocate_public_ip         = false
+  #allocate_public_ip         = false
 
   # 登录凭据（来自 GitHub Secret ECS_LOGIN）
   password = var.ecs_login_password
