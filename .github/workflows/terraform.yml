@@ -112,18 +112,20 @@ jobs:
           ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
           ALICLOUD_REGION: ap-southeast-8
+          TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
         run: terraform init -input=false
 
-      # 纳管已存在的 VSwitch（首次 import，后续自动跳过）
-      # ID 必须是完整格式：vsw-v1s1dna3td5fb3knq5dyz
+      # 纳管已存在的 VSwitch
+      # ID 完整格式：vsw-v1s1dna3td5fb3knq5dyz
+      # 去掉 || true：让失败直接暴露，不再掩盖真实错误
       - name: import vswitch
         working-directory: tf-ali/environments/dev
         env:
           ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
           ALICLOUD_REGION: ap-southeast-8
-        run: |
-          terraform import 'module.network.alicloud_vswitch.this["vsw01"]' vsw-v1s1dna3td5fb3knq5dyz || true
+          TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
+        run: terraform import 'module.network.alicloud_vswitch.this["vsw01"]' vsw-v1s1dna3td5fb3knq5dyz
 
       - name: apply dev
         working-directory: tf-ali/environments/dev
@@ -168,6 +170,7 @@ jobs:
           ALICLOUD_ACCESS_KEY: ${{ secrets.ALICLOUD_ACCESS_KEY }}
           ALICLOUD_SECRET_KEY: ${{ secrets.ALICLOUD_SECRET_KEY }}
           ALICLOUD_REGION: ap-southeast-8
+          TF_VAR_ecs_login_password: ${{ secrets.ECS_LOGIN }}
         run: terraform init -input=false
 
       # prod 的 VSwitch 走 data 只读，不需要 import
