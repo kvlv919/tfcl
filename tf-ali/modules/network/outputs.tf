@@ -1,19 +1,13 @@
 output "vpc_id" {
-  description = "VPC ID (passthrough)"
-  value       = var.vpc_id
+  value = var.vpc_id
+}
+
+output "vswitch_id" {
+  # 取第一个（也是唯一一个）VSwitch 的 ID
+  value = data.alicloud_vswitches.this.ids[0]
 }
 
 output "vswitch_ids" {
-  description = "Map of logical name -> VSwitch ID"
-  value       = { for k, v in alicloud_vswitch.this : k => v.id }
-}
-
-output "vswitch_id_list" {
-  description = "List of all VSwitch IDs in this environment"
-  value       = [for v in alicloud_vswitch.this : v.id]
-}
-
-output "vswitch_by_name" {
-  description = "Map of VSwitch name -> VSwitch ID"
-  value       = { for k, v in alicloud_vswitch.this : v.vswitch_name => v.id }
+  # 保持 map 结构，和之前 resource 版本的输出兼容
+  value = { for k, _ in var.vswitches : k => data.alicloud_vswitches.this.ids[0] }
 }
