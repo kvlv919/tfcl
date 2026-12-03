@@ -15,20 +15,11 @@ data "alicloud_vpcs" "this" {
   ids        = [var.vpc_id]
   name_regex = "^${var.vpc_name}$"
 }
-
 # ----------------------------------------------------------------------------
-# VSwitch：每个环境一个，全部落在同一个 AZ
+# VSwitch：只读引用已有 VSwitch，不创建
+#   用 data.alicloud_vswitches 读取，不托管生命周期
 # ----------------------------------------------------------------------------
-resource "alicloud_vswitch" "this" {
-  for_each = var.vswitches
-
-  vswitch_name = each.value.vswitch_name
-  cidr_block   = each.value.cidr_block
-  vpc_id       = var.vpc_id
-  zone_id      = var.availability_zone
-
-  # 单人测试：允许 TF 删除/重建；上生产改为 true
-  lifecycle {
-    prevent_destroy = false
-  }
+data "alicloud_vswitches" "this" {
+  vpc_id = var.vpc_id
+  ids    = var.existing_vswitch_ids
 }

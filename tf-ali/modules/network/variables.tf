@@ -35,3 +35,10 @@ variable "vswitches" {
     cidr_block   = string
   }))
 }
+
+# 新增：已有 VSwitch 的 ID 列表，用于 data source 读取
+variable "existing_vswitch_ids" {
+  description = "List of existing VSwitch IDs to reference (dev/prod share same VSwitches)"
+  type        = list(string)
+  default     = []
+}

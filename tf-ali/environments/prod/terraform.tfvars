@@ -14,6 +14,8 @@ vswitches = {
   }
 }
 
+existing_vswitch_ids = ["vsw-v1s1dna3td5fb3knq5dyz"]
+
 ecs_instances = {
   "prod-ecs-01" = {
     instance_name        = "prod-ecs-01"
